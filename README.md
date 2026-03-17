@@ -56,3 +56,21 @@ With mDNS, the NTP server is reachable at `<wifi_hostname>.local` (for example, 
 - Serial console is quiet by default; use `I` for compact live status, `L` for detailed live status, and `Q` to return to quiet mode.
 - Serial console accepts the same command list shown on the WebUI; type `help` after boot.
 - `include/secrets.h.example` mirrors the expected local config shape.
+
+## Thunderbolt Dependency Note
+The project should use the GitHub dependency in `platformio.ini` (`SomerledDesign/Thunderbolt`) rather than the archived local backup.
+
+Documented additions present in the GitHub copy and used by this project:
+- Raw-byte callback hook for optional serial tracing
+- Explicit request helpers for software version, GPS selection list, health, and additional status
+- Expanded `ReportStats` counters/timestamps for software version, additional status, and unknown reports/subreports
+- Known/ignored handling for TSIP report IDs `0x05`, `0x18`, `0x67`, `8F-A7`, and `8F-B1`
+- Satellite-count extraction from TSIP `0x6D` packet length
+- Validation of `0x46` health byte values before mapping into `GPSHealth`
+
+If the archived local Thunderbolt copy is removed, what is lost is historical reference material only:
+- local patch archaeology
+- local handoff notes
+- bundled TSIP reference PDF
+
+No active firmware feature should depend on keeping the local Thunderbolt source tree in the repo.

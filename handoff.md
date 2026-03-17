@@ -1,6 +1,7 @@
 # Handoff
 
 ## Recent prompts / objectives
+- 2026-03-17: Document the functional additions in the GitHub Thunderbolt dependency so the archived local Thunderbolt copy can be removed safely.
 - 2026-03-17: Drop the old frequency-display milestone; renumber the WebUI milestone to 5 because no frequency readout is currently emitted by the ESP32 serial/UI path.
 - 2026-03-17: Quiet the serial monitor by default and gate live status output behind command-driven modes (`Q`, `I`, `L`).
 - 2026-03-17: Add a serial command list for ESP32 control and duplicate the same commands on the WebUI.
@@ -113,6 +114,14 @@
 - `pio run` still succeeds for `wemos_d1_mini32_OTA` after adding the built-in `WebServer` UI and simplifying the VFD to a fixed centered clock/date display.
 - Shared command list now exists over Serial and WebUI: `help`, `status`, `time`, `wifi`, `tbolt`, `req25`, `req26`, `req1f`, `req24`, `reboot`.
 - Serial monitor is now quiet by default; `I` enables compact live status, `L` enables detailed live status, and `Q` returns to quiet mode.
+- Root docs now explicitly capture what the GitHub `SomerledDesign/Thunderbolt` copy adds over the archived local backup:
+- raw-byte callback support
+- request helpers for software version, GPS selection list, health, and additional status
+- expanded `ReportStats` counters/timestamps for software version, addl status, and unknown reports/subreports
+- known/ignored handling for `0x05`, `0x18`, `0x67`, `8F-A7`, and `8F-B1`
+- TSIP `0x6D` satellite-count extraction from packet length
+- `0x46` health-byte validation before mapping to `GPSHealth`
+- With those additions documented, removing `extra/Thunderbolt_local_backup` only loses local reference artifacts (PDF, patch notes, archived handoff), not active firmware behavior.
 
 ## Open questions
 - Decide whether future Codex build verification should continue using escalated `pio run`, since the sandbox has read/execute only on `C:\Users\kmurphy\AppData\Local\PlatformIO\GPS-DO\build` and `C:\Users\kmurphy\.platformio`.

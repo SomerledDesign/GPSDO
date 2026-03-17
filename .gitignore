@@ -16,6 +16,9 @@ extra/heather/
 extra/NEMA/
 extra/THUNDERBOLT/
 extra/TSIPMON/
+extra/FutabaSD08FA_local_backup/
+extra/Thunderbolt_local_backup/
+src/main.cpp.bak
 
 
 # macOS breadcrumbs

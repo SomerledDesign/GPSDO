@@ -18,6 +18,7 @@
 - `platformio.ini` is the source of truth for the PlatformIO build, default env, and library dependencies.
 - `include/secrets.h` is the expected local config header.
 - `src/main.cpp` is the active firmware implementation.
+- `SomerledDesign/Thunderbolt` in `lib_deps` is the active Thunderbolt source of truth; the archived local backup is reference-only.
 - Milestones 1, 2, and 3 are complete in code and documented in `handoff.md`.
 - Milestone 4 now uses a fixed clock display on the VFD, with the non-clock metadata moved to the WebUI.
 - Milestone 5 has started with a minimal read-only WebUI.
@@ -33,3 +34,4 @@
 - Default PlatformIO environment is `wemos_d1_mini32_OTA`; the non-OTA env remains available for direct serial upload.
 - `wifi_hostname` in `include/secrets.h` is the user-configurable hostname.
 - Thunderbolt warm-up plus self-survey can take 15-60+ minutes before GPS lock and valid date/time; performance improves over days of continuous operation.
+- GitHub Thunderbolt additions that matter to this firmware are documented in `README.md` and `handoff.md`: request helpers, raw-byte callback, expanded report stats, reduced unknown-report noise, `0x6D` satellite-count parsing, and `0x46` health validation.
