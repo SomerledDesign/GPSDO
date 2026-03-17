@@ -1,6 +1,12 @@
 # Handoff
 
 ## Recent prompts / objectives
+- 2026-03-17: Drop the old frequency-display milestone; renumber the WebUI milestone to 5 because no frequency readout is currently emitted by the ESP32 serial/UI path.
+- 2026-03-17: Quiet the serial monitor by default and gate live status output behind command-driven modes (`Q`, `I`, `L`).
+- 2026-03-17: Add a serial command list for ESP32 control and duplicate the same commands on the WebUI.
+- 2026-03-17: Simplify VFD output to centered time/date and move status/location/ham metadata to a minimal WebUI page.
+- 2026-03-17: Resume after doc refresh, diagnose `pio run` failure, and verify whether the project still compiles.
+- 2026-03-17: Refresh repo docs to match the current codebase, especially milestone completion state in `README.md`, `sketch.md`, and `handoff.md`.
 - 2026-01-21: Review GPS-DO repo, make PlatformIO build/libdeps paths OS-aware, move secrets.h into include/, create handoff.md.
 - 2026-01-24: Investigate ESP32 reboot loop with no Thunderbolt connected; prevent assert reset.
 - 2026-01-24: Avoid calling `setPacketBroadcastMask` when no GPS serial data is detected; revert library assert change.
@@ -44,6 +50,10 @@
 - 2026-02-17: Treat TSIP report 0x05 and superpacket subreport 8F-B1 as known/ignored.
 - 2026-02-17: Rate-limit TBOLT unknown-report logs unless counters change.
 - 2026-02-17: User declared Milestones 1, 2, and 3 complete.
+- 2026-02-17: Milestone 4 started: added status-page timeshare to alternate between current status and Lat/Lon display.
+- 2026-02-17: Milestone 4 update: added Maidenhead grid-square page to active display timeshare (status -> lat/lon -> grid).
+- 2026-02-17: Milestone 4 update: expanded ham metadata into two dedicated 20x2 pages with ARRL/county and state/country/dxcc.
+- 2026-03-17: Milestone 4 is now implemented in code as a rotating display timeshare: status, Lat/Lon, Maidenhead grid, and ham metadata pages.
 
 ## Recent commits (last 3)
 - fixed reboot issue.  working version .6
@@ -72,7 +82,6 @@
 - Thunderbolt library now tracks report counts/timestamps; main logs them.
 - Fork updated to parse 0x6D satellite count; GPS-DO sends a direct health request after RX.
 - Fork updated: SV count now read via getPacketByte(2).
-- Fork updated: 0x6D SV count from payload length.
 - Health request now repeats periodically until a 0x46 report is seen.
 - NTP display gated on valid time; NTP replies unsync when time invalid.
 - Date/time now corrected using GPS week rollover (add 1024 weeks until year >= 2015).
@@ -94,14 +103,26 @@
 - Thunderbolt fork now treats 0x05 and 8F-B1 as known to cut unknown-report noise.
 - GPS-DO now logs `TBOLT unk` only on change (or every 60s).
 - Milestones 1, 2, and 3 are now treated as complete per user confirmation.
+- Milestone 4 implementation in progress: active-status mode now alternates every 10s between normal page and `Lat`/`Lon` page.
+- Milestone 4 implementation in progress: active-status mode now alternates every 10s between normal page, `Lat`/`Lon`, and Maidenhead grid.
+- Milestone 4 implementation in progress: active-status mode now alternates every 10s between normal page, `Lat`/`Lon`, ham page 1 (grid/section/county), and ham page 2 (state/country/dxcc/cq/itu).
+- Milestone 4 is now implemented in source as a status-page timeshare with Lat/Lon, Maidenhead grid, and ham metadata pages; remaining work is cadence/layout tuning and adding a GPSDO frequency page.
+- Milestone 4 was later simplified: the VFD now shows only centered time/date, and status/location/station metadata moved to the built-in WebUI at `/` and `/status`.
+- The old "frequency in timed display loop" milestone was retired because current firmware does not emit a frequency readout; the WebUI milestone is now milestone 5.
+- `pio run` for `wemos_d1_mini32_OTA` succeeds when run outside the Codex sandbox using the configured PlatformIO cache/build paths.
+- `pio run` still succeeds for `wemos_d1_mini32_OTA` after adding the built-in `WebServer` UI and simplifying the VFD to a fixed centered clock/date display.
+- Shared command list now exists over Serial and WebUI: `help`, `status`, `time`, `wifi`, `tbolt`, `req25`, `req26`, `req1f`, `req24`, `reboot`.
+- Serial monitor is now quiet by default; `I` enables compact live status, `L` enables detailed live status, and `Q` returns to quiet mode.
 
 ## Open questions
+- Decide whether future Codex build verification should continue using escalated `pio run`, since the sandbox has read/execute only on `C:\Users\kmurphy\AppData\Local\PlatformIO\GPS-DO\build` and `C:\Users\kmurphy\.platformio`.
 - Confirm Windows cache path location is correct (`%USERPROFILE%\AppData\Local\PlatformIO\GPSDO\...`).
 - Should VFD reset be driven via IO18 high-side circuit (active-HIGH reset)? User observed reset blanks display when tied to +5V.
 - Should we enter VFD test mode (sequence 01 02 05 03 00) at boot to observe output?
 - Thunderbolt warm-up/self-survey can take 15–60+ minutes before GPS lock and valid date/time; allow extended run time.
 
 ## Known limitations / TODOs
+- In the Codex sandbox, `pio run` is blocked before compilation by access-denied errors in the PlatformIO cache/build directories (`project.checksum`, `.sconsign311.dblite`, and `.platformio\platforms.lock`), but the same build succeeds outside the sandbox.
 - NTP stratum/leap indicator not tied to lock state (always stratum 1).
 - No long-term holdover calibration; RTC drifts when GPS is lost.
 - VFD and UART pin mappings are hard-coded in `src/main.cpp`.

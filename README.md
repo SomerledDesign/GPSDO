@@ -2,37 +2,57 @@
 
 GPS disciplined oscillator project using a Trimble Thunderbolt receiver, an ESP32 (Wemos D1 mini),
 and a Futaba NA202SD08FA VFD. The ESP32 reads TSIP timing data, keeps its RTC aligned to GPS,
-serves NTP on the LAN, and shows status on the VFD.
+serves NTP on the LAN, shows a centered clock/date on the VFD, and publishes status over a built-in WebUI.
 
-## Features
-- Trimble Thunderbolt TSIP parsing over UART
-- VFD status display (20x2)
-- RTC + TimeLib sync from GPS time
+## Current State
+The active implementation is in `src/main.cpp` and the PlatformIO build is driven by `platformio.ini`.
+
+Completed in code:
+- Thunderbolt TSIP parsing over UART
+- RTC and TimeLib sync from GPS time
 - NTP server over UDP 123
-- mDNS service advertising `_ntp._udp` and DHCP hostname support
-- Boot message includes software version
+- mDNS advertising `_ntp._udp` plus DHCP hostname support
+- OTA support after WiFi and NTP are up
+- VFD centered clock display with time on row 1 and date on row 2
+- Built-in WebUI status page for receiver, location, and station metadata
+- Shared command list available over Serial and the WebUI (`help`, `q`, `i`, `l`, `status`, `time`, `wifi`, `tbolt`, `req25`, `req26`, `req1f`, `req24`, `reboot`)
+- GPS week rollover correction on the ESP32
+- NTP unsynchronized response when GPS time/health is not valid
 
-## GPS Week Rollover Fix
-Older GPS week-number rollovers can cause the date to jump backward. We avoid that by using the Thunderbolt's full date/time fields (from the primary timing packet) and converting to Unix/NTP time on the ESP32. No 10-bit week math is used on the MCU, so the rollover does not break time.
+Still pending:
+- Expand the WebUI beyond basic command hooks into a fuller control surface
+- Long-term holdover calibration when GPS is lost
+- Move hard-coded VFD/UART pin mappings out of `src/main.cpp`
 
 ## Build
 ```sh
 pio run
 ```
 
-Default environment is `wemos_d1_mini32` (see `platformio.ini`).
+Default environment is `wemos_d1_mini32_OTA` (see `platformio.ini`).
 
 ## Configuration
-Create `include/secrets.h` (ignored by git) with your WiFi credentials and hostname:
+Create `include/secrets.h` (ignored by git) with WiFi credentials and station metadata:
 ```cpp
 const char ssid[] = "YOUR_SSID";
 const char password[] = "YOUR_PASSWORD";
 const char wifi_hostname[] = "ntp";
+const char station_callsign[] = "N0CALL";
+const char arrl_section[] = "SECTION";
+const char station_county[] = "COUNTY";
+const char cq_zone[] = "00";
+const char itu_zone[] = "00";
+const char state[] = "ST";
+const char country[] = "COUNTRY";
+const char dxcc[] = "000";
 ```
 
-With mDNS, the NTP server is reachable at `<wifi_hostname>.local` (e.g., `ntp.local`).
+With mDNS, the NTP server is reachable at `<wifi_hostname>.local` (for example, `ntp.local`).
 
-## Known Issues / Bugs
-- NTP stratum/leap indicator is not yet tied to lock state (stratum is always set to 1).
-- No long-term holdover calibration; when GPS is lost the ESP32 RTC drifts.
-- VFD and UART pin mappings are hard-coded in `src/main.cpp`.
+## Notes
+- GPS week rollover handling is done with the full Thunderbolt date/time fields plus ESP32-side correction.
+- NTP stratum is currently 1 when the receiver is healthy and synchronized, and unsynchronized otherwise.
+- WebUI is served from `/` and `/status` on the device hostname/IP.
+- Serial console is quiet by default; use `I` for compact live status, `L` for detailed live status, and `Q` to return to quiet mode.
+- Serial console accepts the same command list shown on the WebUI; type `help` after boot.
+- `include/secrets.h.example` mirrors the expected local config shape.
