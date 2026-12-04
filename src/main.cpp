@@ -29,17 +29,17 @@
 // Splash screen storyboard (20x2 VFD):
 //
 //   +--------------------+
-//   |GPSDO TB v0.6.8     |
+//   |GPSDO TB v0.6.9     |
 //   |Booting...          |   3 seconds
 //   +--------------------+
 //             | 
 //   +--------------------+
-//   |GPSDO TB v0.6.8     |
+//   |GPSDO TB v0.6.9     |
 //   |WiFi connect...     |   3 seconds
 //   +--------------------+
 //             |
 //   +--------------------+
-//   |GPSDO TB v0.6.8     |
+//   |GPSDO TB v0.6.9     |
 //   |WiFi OK             |   3 seconds
 //   +--------------------+
 //             |
@@ -49,7 +49,7 @@
 //   +--------------------+
 //             |
 //   +--------------------+
-//   |GPSDO TB v0.6.8     |
+//   |GPSDO TB v0.6.9     |
 //   |WiFi failed         |   3 seconds
 //   +--------------------+
 
@@ -69,6 +69,7 @@
 #include <ctype.h>
 
 #include "secrets.h"
+#include "WifiWatchdog.h"
 #include "FutabaSD08FA.h"
 
 #ifndef MOCK_THUNDERBOLT
@@ -200,7 +201,7 @@ constexpr const char *HAM_ITU_ZONE = itu_zone;
 constexpr const char *HAM_STATE = state;
 constexpr const char *HAM_COUNTRY = country;
 constexpr const char *HAM_DXCC = dxcc;
-constexpr char SOFTWARE_VERSION[] = "0.6.8";
+constexpr char SOFTWARE_VERSION[] = "0.6.9";
 
 // Thunderbolt TSIP UART on ESP32 (use any free HW serial pins on the devkit)
 constexpr int TBOLT_RX_PIN = 16; // Thunderbolt TX -> ESP32 RX
@@ -270,12 +271,15 @@ SerialLiveMode serialLiveMode = SerialLiveMode::Quiet;
 bool rawByteLoggingEnabled = false;
 bool wifiRefreshPending = false;
 bool wifiRefreshInProgress = false;
+bool webServerStarted = false;
 
 time_t correctedUnixTime(const GPSTime &t, bool *validOut);
 const char *healthToShortString(GPSHealth h);
 const char *netStatusLabel();
 GPSHealth deriveHealth(const GPSStatus &s);
 void refreshWifiConnection();
+void startServices();
+void restartNetworkServices();
 extern bool wifiReady;
 extern bool tboltAdditionalRequested;
 extern uint32_t tboltLastHealthReqMs;
@@ -349,7 +353,7 @@ String buildStatusSummary()
 void printCommandHelp(Print &out)
 {
   out.println("+--------------------------------------------------------------+");
-  out.println("|                  GPSDO COMMAND CONSOLE 0.6.8                 |");
+  out.println("|                  GPSDO COMMAND CONSOLE 0.6.9                 |");
   out.println("+--------------------------------------------------------------+");
   out.println("|  SERIAL USE: TYPE COMMAND, THEN PRESS <CR> / ENTER           |");
   out.println("|  WEB USE:    CLICK THE MATCHING BUTTON                       |");
@@ -381,7 +385,7 @@ void printCommandHelp(Print &out)
 void printCommandHelpUTF(Print &out)
 {
   out.println("┌──────────────────────────────────────────────────────────────┐");
-  out.println("│                  GPSDO COMMAND CONSOLE 0.6.8                 │");
+  out.println("│                  GPSDO COMMAND CONSOLE 0.6.9                 │");
   out.println("├──────────────────────────────────────────────────────────────┤");
   out.println("│  SERIAL USE: TYPE COMMAND, THEN PRESS <CR> / ENTER           │");
   out.println("│  WEB USE:    CLICK THE MATCHING BUTTON                       │");
@@ -1625,20 +1629,35 @@ void handleWebCommand()
 
 void startWebServer()
 {
-  static bool started = false;
   if (!wifiReady)
   {
     return;
   }
-  if (!started)
+  if (!webServerStarted)
   {
     webServer.on("/", handleWebRoot);
     webServer.on("/status", handleWebRoot);
     webServer.on("/cmd", handleWebCommand);
     webServer.begin();
-    started = true;
+    webServerStarted = true;
     Log.notice("WebUI ready: http://%s.local/\n", WIFI_HOSTNAME);
   }
+}
+
+void restartNetworkServices()
+{
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    return;
+  }
+  wifiReady = true;
+  MDNS.end();
+  ntpUdp.close();
+  ntpReady = false;
+  otaReady = false;
+  webServer.stop();
+  webServerStarted = false;
+  startServices();
 }
 
 void logThunderboltStatus()
@@ -1933,6 +1952,7 @@ void setup()
 
   setupWifi();
   startServices();
+  WifiWatchdog.begin(restartNetworkServices);
 }
 
 void loop()
@@ -1947,6 +1967,7 @@ void loop()
   gotPacket = thunderbolt.readSerial();
 
   updateWifiStatus();
+  WifiWatchdog.service();
 
   if (otaReady)
   {
