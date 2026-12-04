@@ -1426,6 +1426,58 @@ void appendHtmlRow(String &html, const char *label, const String &value)
   html += "</td></tr>";
 }
 
+
+static constexpr size_t kCmdMenuInnerWidth = 54;
+
+void appendCmdMenuBorder(String &box)
+{
+  box += '+';
+  for (size_t i = 0; i < kCmdMenuInnerWidth; i++)
+  {
+    box += '-';
+  }
+  box += "+\n";
+}
+
+void appendCmdMenuLine(String &box, const char *text)
+{
+  box += '|';
+  const size_t len = strlen(text);
+  box += text;
+  for (size_t i = len; i < kCmdMenuInnerWidth; i++)
+  {
+    box += ' ';
+  }
+  box += "|\n";
+}
+
+String htmlEscape(const String &in)
+{
+  String out;
+  out.reserve(in.length() + 16);
+  for (size_t i = 0; i < in.length(); i++)
+  {
+    const char c = in[i];
+    if (c == '&')
+    {
+      out += "&amp;";
+    }
+    else if (c == '<')
+    {
+      out += "&lt;";
+    }
+    else if (c == '>')
+    {
+      out += "&gt;";
+    }
+    else
+    {
+      out += c;
+    }
+  }
+  return out;
+}
+
 String buildWebStatusPage()
 {
   const GPSTime &t = thunderbolt.getGPSTime();
@@ -1495,7 +1547,7 @@ String buildWebStatusPage()
       ".ham-note .label{display:block;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#322a19;margin-bottom:6px;}"
       ".ham-note .value{display:block;font-size:16px;font-weight:700;color:#120f09;}"
       ".cmd-panel{margin-top:14px;padding:14px 16px;}"
-      ".cmd-box{white-space:pre;line-height:1.35;color:#d6ffd8;margin:0 0 14px 0;}"
+      ".cmd-box{white-space:pre;font-family:'Courier New',monospace;line-height:1.35;color:#d6ffd8;margin:0 0 14px 0;}"
       ".cmd-grid{display:flex;flex-wrap:wrap;gap:10px;}"
       ".cmd-grid button{padding:8px 12px;border:1px solid #2ecb70;background:#071b0f;color:#9fffa1;font-family:'Courier New',monospace;cursor:pointer;}"
       ".cmd-grid button:hover{background:#103d22;}"
@@ -1584,17 +1636,23 @@ String buildWebStatusPage()
   appendHtmlRow(html, "Serial live mode", serialLiveMode == SerialLiveMode::Log ? "log" : (serialLiveMode == SerialLiveMode::Info ? "info" : "quiet"));
   appendHtmlRow(html, "Available", "help, q, i, l, status, time, wifi, refrsh, tbolt, req25, req26, req1f, req24, reboot");
   html += "</table>";
+  String cmdBox;
+  appendCmdMenuBorder(cmdBox);
+  appendCmdMenuLine(cmdBox, "                  GPSDO COMMAND MENU");
+  appendCmdMenuBorder(cmdBox);
+  appendCmdMenuLine(cmdBox, " SERIAL: TYPE CMD THEN PRESS <CR> / ENTER");
+  appendCmdMenuLine(cmdBox, " WEB:    CLICK A BUTTON");
+  appendCmdMenuBorder(cmdBox);
+  appendCmdMenuLine(cmdBox, " [Q] QUIET   [I] INFO    [L] LOG");
+  appendCmdMenuLine(cmdBox, " [STATUS] [TIME] [WIFI] [REFRSH] [TBOLT]");
+  appendCmdMenuLine(cmdBox, " [REQ25] [REQ26] [REQ1F] [REQ24] [REBOOT]");
+  appendCmdMenuBorder(cmdBox);
+  if (cmdBox.endsWith("\n"))
+  {
+    cmdBox.remove(cmdBox.length() - 1);
+  }
   html += "<div class='panel cmd-panel'><pre class='cmd-box'>";
-  html += "+------------------------------------------------------+\n";
-  html += "|                  GPSDO COMMAND MENU                  |\n";
-  html += "+------------------------------------------------------+\n";
-  html += "| SERIAL: TYPE CMD THEN PRESS <CR> / ENTER             |\n";
-  html += "| WEB:    CLICK A BUTTON                               |\n";
-  html += "+------------------------------------------------------+\n";
-  html += "| [Q] QUIET   [I] INFO    [L] LOG                      |\n";
-  html += "| [STATUS] [TIME] [WIFI] [REFRSH] [TBOLT]             |\n";
-  html += "| [REQ25] [REQ26] [REQ1F] [REQ24] [REBOOT]            |\n";
-  html += "+------------------------------------------------------+";
+  html += htmlEscape(cmdBox);
   html += "</pre>";
   html += "<div class='cmd-grid'>";
   const char *commands[] = {"help", "q", "i", "l", "status", "time", "wifi", "refrsh", "tbolt", "req25", "req26", "req1f", "req24", "reboot"};
