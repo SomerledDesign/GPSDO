@@ -29,28 +29,28 @@
 // Splash screen storyboard (20x2 VFD):
 //
 //   +--------------------+
-//   |GPSDO TB v0.6.7     |
-//   |Booting...          |
+//   |GPSDO TB v0.6.8     |
+//   |Booting...          |   3 seconds
 //   +--------------------+
 //             | 
 //   +--------------------+
-//   |GPSDO TB v0.6.7     |
-//   |WiFi connect...     |
+//   |GPSDO TB v0.6.8     |
+//   |WiFi connect...     |   3 seconds
 //   +--------------------+
 //             |
 //   +--------------------+
-//   |GPSDO TB v0.6.7     |
-//   |WiFi OK             |
+//   |GPSDO TB v0.6.8     |
+//   |WiFi OK             |   3 seconds
 //   +--------------------+
 //             |
 //   +--------------------+
 //   |ntp 10.72.72.86     |
-//   |08:37:12 UTC        |
+//   |08:37:12 UTC        |   3 seconds
 //   +--------------------+
 //             |
 //   +--------------------+
-//   |GPSDO TB v0.6.7     |
-//   |WiFi failed         |
+//   |GPSDO TB v0.6.8     |
+//   |WiFi failed         |   3 seconds
 //   +--------------------+
 
 #include <Arduino.h>
@@ -200,7 +200,7 @@ constexpr const char *HAM_ITU_ZONE = itu_zone;
 constexpr const char *HAM_STATE = state;
 constexpr const char *HAM_COUNTRY = country;
 constexpr const char *HAM_DXCC = dxcc;
-constexpr char SOFTWARE_VERSION[] = "0.6.7";
+constexpr char SOFTWARE_VERSION[] = "0.6.8";
 
 // Thunderbolt TSIP UART on ESP32 (use any free HW serial pins on the devkit)
 constexpr int TBOLT_RX_PIN = 16; // Thunderbolt TX -> ESP32 RX
@@ -268,11 +268,14 @@ enum class SerialLiveMode : uint8_t
 
 SerialLiveMode serialLiveMode = SerialLiveMode::Quiet;
 bool rawByteLoggingEnabled = false;
+bool wifiRefreshPending = false;
+bool wifiRefreshInProgress = false;
 
 time_t correctedUnixTime(const GPSTime &t, bool *validOut);
 const char *healthToShortString(GPSHealth h);
 const char *netStatusLabel();
 GPSHealth deriveHealth(const GPSStatus &s);
+void refreshWifiConnection();
 extern bool wifiReady;
 extern bool tboltAdditionalRequested;
 extern uint32_t tboltLastHealthReqMs;
@@ -346,7 +349,7 @@ String buildStatusSummary()
 void printCommandHelp(Print &out)
 {
   out.println("+--------------------------------------------------------------+");
-  out.println("|                  GPSDO COMMAND CONSOLE 0.6.7                 |");
+  out.println("|                  GPSDO COMMAND CONSOLE 0.6.8                 |");
   out.println("+--------------------------------------------------------------+");
   out.println("|  SERIAL USE: TYPE COMMAND, THEN PRESS <CR> / ENTER           |");
   out.println("|  WEB USE:    CLICK THE MATCHING BUTTON                       |");
@@ -357,13 +360,14 @@ void printCommandHelp(Print &out)
   out.println("|                                                              |");
   out.println("|  LIVE SERIAL                                                 |");
   out.println("|    Q       - quiet mode                                      |");
-  out.println("|    I       - compact live info                               |");
-  out.println("|    L       - detailed live log                               |");
+  out.println("|    I       - toggle compact live info                        |");
+  out.println("|    L       - toggle detailed live log                        |");
   out.println("|                                                              |");
   out.println("|  STATUS                                                      |");
   out.println("|    STATUS  - summary of time, health, net, sats              |");
   out.println("|    TIME    - current UTC time/date validity                  |");
   out.println("|    WIFI    - hostname and IP                                 |");
+  out.println("|    REFRSH  - reconnect and renew DHCP lease                  |");
   out.println("|    TBOLT   - Thunderbolt status summary                      |");
   out.println("|                                                              |");
   out.println("|  THUNDERBOLT REQUESTS                                        |");
@@ -377,7 +381,7 @@ void printCommandHelp(Print &out)
 void printCommandHelpUTF(Print &out)
 {
   out.println("┌──────────────────────────────────────────────────────────────┐");
-  out.println("│                  GPSDO COMMAND CONSOLE 0.6.7                 │");
+  out.println("│                  GPSDO COMMAND CONSOLE 0.6.8                 │");
   out.println("├──────────────────────────────────────────────────────────────┤");
   out.println("│  SERIAL USE: TYPE COMMAND, THEN PRESS <CR> / ENTER           │");
   out.println("│  WEB USE:    CLICK THE MATCHING BUTTON                       │");
@@ -389,13 +393,14 @@ void printCommandHelpUTF(Print &out)
   out.println("│                                                              │");
   out.println("│  LIVE SERIAL                                                 │");
   out.println("│    Q       - quiet mode                                      │");
-  out.println("│    I       - compact live info                               │");
-  out.println("│    L       - detailed live log                               │");
+  out.println("│    I       - toggle compact live info                        │");
+  out.println("│    L       - toggle detailed live log                        │");
   out.println("│                                                              │");
   out.println("│  STATUS                                                      │");
   out.println("│    STATUS  - summary of time, health, net, sats              │");
   out.println("│    TIME    - current UTC time/date validity                  │");
   out.println("│    WIFI    - hostname and IP                                 │");
+  out.println("│    REFRSH  - reconnect and renew DHCP lease                  │");
   out.println("│    TBOLT   - Thunderbolt status summary                      │");
   out.println("│                                                              │");
   out.println("│  THUNDERBOLT REQUESTS                                        │");
@@ -443,15 +448,17 @@ String runCommand(const String &rawCommand, Print *serialOut = nullptr)
   }
   else if (command == "i" || command == "info")
   {
-    serialLiveMode = SerialLiveMode::Info;
+    const bool disabling = serialLiveMode == SerialLiveMode::Info;
+    serialLiveMode = disabling ? SerialLiveMode::Quiet : SerialLiveMode::Info;
     rawByteLoggingEnabled = false;
-    lastCommandResult = "serial live info enabled";
+    lastCommandResult = disabling ? "serial live info disabled" : "serial live info enabled";
   }
   else if (command == "l" || command == "log")
   {
-    serialLiveMode = SerialLiveMode::Log;
+    const bool disabling = serialLiveMode == SerialLiveMode::Log;
+    serialLiveMode = disabling ? SerialLiveMode::Quiet : SerialLiveMode::Log;
     rawByteLoggingEnabled = false;
-    lastCommandResult = "serial live log enabled";
+    lastCommandResult = disabling ? "serial live log disabled" : "serial live log enabled";
   }
   else if (command == "time")
   {
@@ -477,7 +484,12 @@ String runCommand(const String &rawCommand, Print *serialOut = nullptr)
     {
       hostname = "unknown";
     }
-    lastCommandResult = "wifi host=" + String(hostname) + " ip=" + WiFi.localIP().toString() + " state=" + (wifiReady ? "connected" : "down");
+    lastCommandResult = "wifi host=" + String(hostname) + " mac=" + WiFi.macAddress() + " ip=" + WiFi.localIP().toString() + " state=" + (wifiReady ? "connected" : "down");
+  }
+  else if (command == "refrsh" || command == "refreshwifi" || command == "wifi-refresh" || command == "renewwifi")
+  {
+    wifiRefreshPending = true;
+    lastCommandResult = "WiFi refresh queued (DHCP)";
   }
   else if (command == "tbolt")
   {
@@ -1566,7 +1578,7 @@ String buildWebStatusPage()
   html += "<h2>Commands</h2><table>";
   appendHtmlRow(html, "Last result", lastCommandResult);
   appendHtmlRow(html, "Serial live mode", serialLiveMode == SerialLiveMode::Log ? "log" : (serialLiveMode == SerialLiveMode::Info ? "info" : "quiet"));
-  appendHtmlRow(html, "Available", "help, q, i, l, status, time, wifi, tbolt, req25, req26, req1f, req24, reboot");
+  appendHtmlRow(html, "Available", "help, q, i, l, status, time, wifi, refrsh, tbolt, req25, req26, req1f, req24, reboot");
   html += "</table>";
   html += "<div class='panel cmd-panel'><pre class='cmd-box'>";
   html += "+------------------------------------------------------+\n";
@@ -1576,12 +1588,12 @@ String buildWebStatusPage()
   html += "| WEB:    CLICK A BUTTON                               |\n";
   html += "+------------------------------------------------------+\n";
   html += "| [Q] QUIET   [I] INFO    [L] LOG                      |\n";
-  html += "| [STATUS] [TIME] [WIFI] [TBOLT]                       |\n";
+  html += "| [STATUS] [TIME] [WIFI] [REFRSH] [TBOLT]             |\n";
   html += "| [REQ25] [REQ26] [REQ1F] [REQ24] [REBOOT]            |\n";
   html += "+------------------------------------------------------+";
   html += "</pre>";
   html += "<div class='cmd-grid'>";
-  const char *commands[] = {"help", "q", "i", "l", "status", "time", "wifi", "tbolt", "req25", "req26", "req1f", "req24", "reboot"};
+  const char *commands[] = {"help", "q", "i", "l", "status", "time", "wifi", "refrsh", "tbolt", "req25", "req26", "req1f", "req24", "reboot"};
   for (const char *command : commands)
   {
     html += "<form method='get' action='/cmd' style='margin:0;'>";
@@ -1738,6 +1750,27 @@ void setupWifi()
   }
 }
 
+void refreshWifiConnection()
+{
+  wifiRefreshPending = false;
+  wifiRefreshInProgress = true;
+  ntpReady = false;
+  otaReady = false;
+
+  // Tear down the STA interface so the next connection starts a fresh DHCP exchange.
+  MDNS.end();
+  ntpUdp.close();
+  WiFi.disconnect(true, false);
+  wifiReady = false;
+  delay(100);
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname(WIFI_HOSTNAME);
+  const bool dhcpConfigured = WiFi.config(INADDR_NONE, INADDR_NONE, INADDR_NONE);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+
+  Log.notice("WiFi refresh started DHCP=%s\n", dhcpConfigured ? "yes" : "no");
+}
+
 void startMdns()
 {
   if (!wifiReady)
@@ -1846,6 +1879,11 @@ void updateWifiStatus()
     return;
   }
   startServices();
+  if (wifiRefreshInProgress)
+  {
+    showIpHostnameSplash(2000);
+    wifiRefreshInProgress = false;
+  }
 }
 
 // --------------------------------------------------------------------------------------
@@ -1920,6 +1958,11 @@ void loop()
   if (wifiReady)
   {
     webServer.handleClient();
+  }
+
+  if (wifiRefreshPending)
+  {
+    refreshWifiConnection();
   }
 
   if (gotPacket)

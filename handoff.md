@@ -123,6 +123,20 @@
 - `0x46` health-byte validation before mapping to `GPSHealth`
 - With those additions documented, removing `extra/Thunderbolt_local_backup` only loses local reference artifacts (PDF, patch notes, archived handoff), not active firmware behavior.
 
+## Latest hardware diagnostic (2026-09-04)
+- COM18 remains enumerated as a CH9102 adapter, but after reinstalling the D1 no application response was received at 9600 baud, including to `status`.
+- Read-only `esptool chip_id` could not synchronize and reported invalid packet head `0xFF`, consistent with serial noise, a disconnected D1 TX path, or the ESP32 not reaching the bootloader/application.
+- Earlier capture proved the firmware could run and answer commands; the newly observed garbled VFD should be checked separately for VFD power, ground, data-bus, and strobe faults.
+- After a manual EN/RESET press, COM18 still returned zero bytes at 9600; a 115200 capture returned only `0xFF` bytes and no valid ESP32 boot trace.
+- Serial upload build completed, but `esptool` failed before writing with invalid packet head `0xFD`; isolate the D1 from VFD/MAX232 wiring before retrying because VFD D6 uses boot strap GPIO12.
+- Retried serial upload with VFD and GPS serial disconnected; build succeeded but bootloader handshake still failed with invalid packet head `0xFF`. Firmware was not written.
+- Repeated upload with live beep at the `Connecting` stage and manual GPIO0 boot attempt; esptool still received no serial data, and the existing application did not answer `status` afterward.
+- New D1 mini on COM41 passed bootloader connection, full serial flash, hash verification, and post-flash `status` response. VFD and Thunderbolt remain disconnected for isolation; `parsed=0` is expected.
+- Closure: two header rows were installed on the replacement D1 mini, it was plugged into the Vero board, and the GPSDO came back up successfully.
+- Firmware `0.6.8` adds the `refrsh` command (also `refreshwifi`, `wifi-refresh`, and `renewwifi`) over Serial and WebUI. It queues a non-blocking station reconnect, explicitly requests DHCP, reapplies the hostname, restarts network services, and shows the refreshed IP/hostname for two seconds after reconnection.
+- `REFRSH` now tears down mDNS, the NTP UDP socket, and the STA interface before reconnecting, avoiding duplicate mDNS service errors and forcing a fresh DHCP exchange. The `wifi` command also reports the station MAC for matching against a pfSense DHCP reservation.
+- Serial live modes now toggle: repeat `I` or `L` to disable the currently active mode and return to quiet output; `Q` remains an explicit quiet command.
+
 ## Open questions
 - Decide whether future Codex build verification should continue using escalated `pio run`, since the sandbox has read/execute only on `C:\Users\kmurphy\AppData\Local\PlatformIO\GPS-DO\build` and `C:\Users\kmurphy\.platformio`.
 - Confirm Windows cache path location is correct (`%USERPROFILE%\AppData\Local\PlatformIO\GPSDO\...`).
