@@ -4,6 +4,8 @@ GPS disciplined oscillator project using a Trimble Thunderbolt receiver, an ESP3
 and a Futaba NA202SD08FA VFD. The ESP32 reads TSIP timing data, keeps its RTC aligned to GPS,
 serves NTP on the LAN, and shows status on the VFD.
 
+More from Somerled Design, including electronics kits, at [shop.somerled.design](https://shop.somerled.design).
+
 ## Features
 - Trimble Thunderbolt TSIP parsing over UART
 - VFD status display (20x2)
